@@ -7,7 +7,16 @@
 const SUPABASE_URL = 'https://iqocsnzrwzshaqztryfv.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_PeCwkxLcIc1r5z9IkbMhqw_Glxu0KvW';
 
+const recoveryUrlParts = [new URLSearchParams(location.hash.slice(1)), new URLSearchParams(location.search)];
+const recoveryUrlHint = recoveryUrlParts.some(p => p.get('type') === 'recovery' || p.has('error_code'));
 const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+let initialRecoverySession = null;
+let renderRecoverySession = null;
+const { data: { subscription: recoveryAuthSubscription } } = supabaseClient.auth.onAuthStateChange((event, session) => {
+  if (event !== 'PASSWORD_RECOVERY' || !session?.user?.id) return;
+  initialRecoverySession = session;
+  if (renderRecoverySession) renderRecoverySession(session);
+});
 
 // ---------- App State ----------
 const state = {
@@ -22517,6 +22526,73 @@ document.addEventListener('blur', (e) => {
 document.addEventListener('DOMContentLoaded', async () => {
   const loginForm = $('#login-form');
 
+  const panel = document.getElementById('recovery-panel');
+  const form = document.getElementById('recovery-form');
+  const message = document.getElementById('recovery-message');
+  const back = document.getElementById('recovery-back');
+  const recoveryHint = recoveryUrlHint;
+  const showRecovery = () => { loginForm.hidden = true; panel.hidden = false; };
+  if (recoveryHint) showRecovery();
+  let recoveryUser = null;
+  let saving = false;
+  renderRecoverySession = session => {
+    recoveryUser = session.user.id;
+    showRecovery();
+    message.textContent = 'Enter and confirm a new password (at least 8 characters).';
+    form.hidden = false;
+    back.hidden = true;
+  };
+  if (initialRecoverySession) renderRecoverySession(initialRecoverySession);
+  initialRecoverySession = null;
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!recoveryUser || saving) return;
+    const password = form.elements.namedItem('newPassword').value;
+    if (password.length < 8 || password !== form.elements.namedItem('confirmation').value) {
+      message.textContent = 'Enter matching passwords of at least 8 characters.';
+      return;
+    }
+    saving = true;
+    const button = form.querySelector('button');
+    button.disabled = true;
+    try {
+      const { data: { session } } = await supabaseClient.auth.getSession();
+      if (session?.user?.id !== recoveryUser) {
+        recoveryUser = null;
+        form.reset();
+        form.hidden = true;
+        back.hidden = false;
+        message.textContent = 'The recovery session expired. Ask for a new link.';
+        return;
+      }
+      const { error } = await supabaseClient.auth.updateUser({ password });
+      if (error) {
+        message.textContent = error.code === 'same_password' ? 'Choose a password different from the current one.' :
+          error.code === 'weak_password' ? 'Choose a stronger password.' : 'Could not save your password. Try again or ask for a new link.';
+        return;
+      }
+      recoveryUser = null;
+      form.reset();
+      form.hidden = true;
+      message.textContent = 'Password saved. You can now sign in with your email and new password.';
+      try {
+        const { error: signOutError } = await supabaseClient.auth.signOut({ scope: 'local' });
+        if (signOutError) throw signOutError;
+        history.replaceState(null, '', location.pathname);
+        back.hidden = false;
+      } catch {
+        message.textContent = 'Password saved. Open a private window to sign in with your new password.';
+      }
+    } catch {
+      message.textContent = 'Could not connect. Please try again.';
+    } finally {
+      saving = false;
+      button.disabled = false;
+    }
+  });
+
+
+
   if (loginForm) {
     loginForm.addEventListener('submit', handleLogin);
     console.log('Login form listener attached');
@@ -22527,6 +22603,18 @@ document.addEventListener('DOMContentLoaded', async () => {
   const {
     data: { session },
   } = await supabaseClient.auth.getSession();
+
+  if (recoveryHint || recoveryUser) {
+    if (!recoveryUser) {
+      setTimeout(() => {
+        if (recoveryUser) return;
+        message.textContent = 'This recovery link is invalid or expired. Ask for a new link.';
+        back.hidden = false;
+      }, 500);
+    }
+    return;
+  }
+  recoveryAuthSubscription.unsubscribe();
 
   if (session) {
     $('#auth-screen').classList.add('hidden');

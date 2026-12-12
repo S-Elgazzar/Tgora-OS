@@ -114,6 +114,21 @@
 
     </form>
 
+    <section id="recovery-panel" hidden>
+      <h2 class="text-xl font-bold mb-3">Set a new password</h2>
+      <p id="recovery-message" class="text-sm mb-4" role="status" aria-live="polite">Checking the recovery link...</p>
+      <form id="recovery-form" class="space-y-4" hidden>
+        <label class="block">New password
+          <input type="password" name="newPassword" class="form-input" minlength="8" autocomplete="new-password" required />
+        </label>
+        <label class="block">Confirm password
+          <input type="password" name="confirmation" class="form-input" minlength="8" autocomplete="new-password" required />
+        </label>
+        <button type="submit" class="w-full h-12 bg-brand-600 text-white rounded-xl">Save password</button>
+      </form>
+      <a id="recovery-back" href="/" class="text-sm underline" hidden>Back to sign in</a>
+    </section>
+
     <p id="login-error" class="text-sm text-red-500 mt-4 hidden"></p>
   </div>
 </div>
