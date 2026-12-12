@@ -210,7 +210,7 @@ const state = {
   memberTasksBase: [],       // all tasks for the currently viewed member (set in openMemberDetails)
   memberTasksCardBase: null, // card-filtered subset; null = show all member tasks
   leadEditReturnView: null,
-  alertsFilter: 'all', // 'all' | 'overdue' | 'due_today'
+  alertsFilter: 'due_today', // 'all' | 'overdue' | 'due_today'
   teamPerformanceRanking: [],
   teamPerformanceNotEnoughData: [],
   tasksViewMode: localStorage.getItem('tgora_tasks_view_mode') || 'table',
@@ -2963,7 +2963,9 @@ function computeAlerts() {
   const currentMemberName = (getCurrentMember()?.name || '').toLowerCase().trim();
 
   getAlertVisibleTasks().forEach((task) => {
-    if ((task.status || '').toLowerCase() === 'completed') return;
+    if (task.is_archived || ['completed', 'cancelled'].includes((task.status || '').toLowerCase())) return;
+    const project = state.projects.find((p) => p.id === task.project_id);
+    if (project?.is_archived || ['completed', 'cancelled'].includes((project?.status || '').toLowerCase())) return;
     if (!task.deadline) return;
 
     const deadline = new Date(task.deadline);
@@ -2976,7 +2978,6 @@ function computeAlerts() {
 
     if (!alertType) return;
 
-    const project = state.projects.find((p) => p.id === task.project_id);
     const isMine = (task.assigned_to || '').toLowerCase().trim() === currentMemberName;
 
     alerts.push({
@@ -2995,7 +2996,7 @@ function computeAlerts() {
 
   if (isAdmin() || isManager()) {
     state.projects.forEach((project) => {
-      if ((project.status || '').toLowerCase() === 'completed') return;
+      if (project.is_archived || ['completed', 'cancelled'].includes((project.status || '').toLowerCase())) return;
       if (!project.deadline) return;
 
       const deadline = new Date(project.deadline);
